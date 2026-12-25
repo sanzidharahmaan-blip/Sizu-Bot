@@ -1,145 +1,230 @@
+"use strict";
+
 const fs = require("fs-extra");
 const path = require("path");
-const https = require("https");
+const axios = require("axios");
+
+const GIFS = [
+  "https://files.catbox.moe/r7gngy.gif",
+  "https://files.catbox.moe/pzniiq.gif",
+  "https://files.catbox.moe/xjq0ea.gif"
+];
+
+// Small Caps Font Converter
+const smallCaps = (text = "") => {
+  const map = {
+    a: "ᴀ", b: "ʙ", c: "ᴄ", d: "ᴅ",
+    e: "ᴇ", f: "ғ", g: "ɢ", h: "ʜ",
+    i: "ɪ", j: "ᴊ", k: "ᴋ", l: "ʟ",
+    m: "ᴍ", n: "ɴ", o: "ᴏ", p: "ᴘ",
+    q: "ǫ", r: "ʀ", s: "s", t: "ᴛ",
+    u: "ᴜ", v: "ᴠ", w: "ᴡ", x: "x",
+    y: "ʏ", z: "ᴢ"
+  };
+
+  return String(text).replace(
+    /[a-z]/gi,
+    char => map[char.toLowerCase()] || char
+  );
+};
 
 module.exports = {
   config: {
     name: "help",
     aliases: ["menu", "commands"],
-    version: "6.4",
-    author: "EryXenX",
-    shortDescription: "Show all commands",
-    longDescription: "Show all commands in clean UI",
+    version: "12.0.0",
+    author: "Sumon",
+    countDown: 3,
+    role: 0,
+    shortDescription: "Show all bot commands",
+    longDescription: "Small Caps Stylish Help Menu with GIF",
     category: "system",
     guide: "{pn}help [command name]"
   },
 
-  onStart: async function ({ message, args, prefix }) {
-    const allCommands = global.GoatBot.commands;
+  onStart: async function ({ api, event, args }) {
+    const threadID = event.threadID;
+    const prefix = global.GoatBot.config?.prefix || "-";
+    const commands = global.GoatBot.commands;
 
-    const fancyFont = (str) =>
-      str.replace(/[A-Za-z]/g, (c) => {
-        const map = {
-          A:"𝐀",B:"𝐁",C:"𝐂",D:"𝐃",E:"𝐄",F:"𝐅",G:"𝐆",H:"𝐇",
-          I:"𝐈",J:"𝐉",K:"𝐊",L:"𝐋",M:"𝐌",N:"𝐍",O:"𝐎",P:"𝐏",
-          Q:"𝐐",R:"𝐑",S:"𝐒",T:"𝐓",U:"𝐔",V:"𝐕",W:"𝐖",X:"𝐗",
-          Y:"𝐘",Z:"𝐙",
-          a:"𝐚",b:"𝐛",c:"𝐜",d:"𝐝",e:"𝐞",f:"𝐟",g:"𝐠",h:"𝐡",
-          i:"𝐢",j:"𝐣",k:"𝐤",l:"𝐥",m:"𝐦",n:"𝐧",o:"𝐨",p:"𝐩",
-          q:"𝐪",r:"𝐫",s:"𝐬",t:"𝐭",u:"𝐮",v:"𝐯",w:"𝐰",x:"𝐱",
-          y:"𝐲",z:"𝐳"
-        };
-        return map[c] || c;
+    if (!commands || commands.size === 0) {
+      return api.sendMessage(
+        "❌ ɴᴏ ᴄᴏᴍᴍᴀɴᴅs ғᴏᴜɴᴅ.",
+        threadID
+      );
+    }
+
+    // Remove fork command
+    const commandList = Array.from(commands.values()).filter(cmd => {
+      const config = cmd.config || {};
+
+      return (
+        config.name?.toLowerCase() !== "fork" &&
+        !(config.aliases || []).some(
+          alias => alias.toLowerCase() === "fork"
+        )
+      );
+    });
+
+    const requested = args[0]?.toLowerCase();
+
+    // Specific command information
+    if (requested) {
+      const cmd = commandList.find(command => {
+        const config = command.config || {};
+
+        return (
+          config.name?.toLowerCase() === requested ||
+          (config.aliases || []).some(
+            alias => alias.toLowerCase() === requested
+          )
+        );
       });
 
-    const categoryFont = (str) =>
-      str.split("").map(c => {
-        const map = {
-          A:"𝐀",B:"𝐁",C:"𝐂",D:"𝐃",E:"𝐄",F:"𝐅",G:"𝐆",H:"𝐇",
-          I:"𝐈",J:"𝐉",K:"𝐊",L:"𝐋",M:"𝐌",N:"𝐍",O:"𝐎",P:"𝐏",
-          Q:"𝐐",R:"𝐑",S:"𝐒",T:"𝐓",U:"𝐔",V:"𝐕",W:"𝐖",X:"𝐗",
-          Y:"𝐘",Z:"𝐙"
-        };
-        return map[c] || c;
-      }).join("");
-
-    const cleanCategoryName = (text) => text ? text.toLowerCase() : "others";
-
-    if (args[0]) {
-      const cmdName = args[0].toLowerCase();
-      const cmd =
-        allCommands.get(cmdName) ||
-        [...allCommands.values()].find(c => c.config.aliases?.includes(cmdName));
-
-      if (!cmd)
-        return message.reply(
-`❌ ${fancyFont(`Command '${cmdName}' not found!`)}
-➤ Try ${prefix}help to see full list`
+      if (!cmd) {
+        return api.sendMessage(
+          `❌ ᴄᴏᴍᴍᴀɴᴅ "${smallCaps(requested)}" ɴᴏᴛ ғᴏᴜɴᴅ.`,
+          threadID
         );
+      }
 
-      const usage = typeof cmd.config.guide === "string"
-        ? cmd.config.guide.replace("{pn}", cmd.config.name)
-        : cmd.config.name;
+      const config = cmd.config || {};
 
-      const infoMsg =
-`┏━━━━━━━━━━━━━┓
- 🧩 𝐂𝐌𝐃 𝐈𝐍𝐅𝐎
-┗━━━━━━━━━━━━━┛
- ✦ Name     : ${cmd.config.name}
- ✦ Aliases  : ${cmd.config.aliases?.join(", ") || "None"}
- ✦ Category : ${categoryFont((cmd.config.category || "Others").toUpperCase())}
- ✦ Version  : v${cmd.config.version || "1.0"}
- ✦ Author   : ${cmd.config.author || "Unknown"}
- ✦ Usage    : ${prefix}${usage}
-━━━━━━━━━━━━━━━
- 📝 ${(cmd.config.longDescription || cmd.config.shortDescription || "No description")}`;
+      const guide = typeof config.guide === "string"
+        ? config.guide
+        : config.guide?.en || "No guide available";
 
-      return message.reply(infoMsg);
+      const info = `
+╭━━━━━━━━━━━━━━━━━━╮
+       ✦ ᴄᴏᴍᴍᴀɴᴅ ɪɴғᴏ ✦
+╰━━━━━━━━━━━━━━━━━━╯
+
+│ ✦ ɴᴀᴍᴇ: ${smallCaps(config.name || "Unknown")}
+│ ✦ ᴀᴜᴛʜᴏʀ: ${smallCaps(config.author || "Unknown")}
+│ ✦ ᴠᴇʀsɪᴏɴ: ${config.version || "1.0"}
+│ ✦ ᴄᴀᴛᴇɢᴏʀʏ: ${smallCaps(config.category || "Other")}
+│ ✦ ʀᴏʟᴇ: ${config.role ?? 0}
+│ ✦ ᴀʟɪᴀsᴇs: ${smallCaps((config.aliases || []).join(", ") || "None")}
+
+│ ✦ ᴅᴇsᴄʀɪᴘᴛɪᴏɴ:
+│ ${smallCaps(config.longDescription || config.shortDescription || "No description")}
+
+│ ✦ ɢᴜɪᴅᴇ:
+│ ${smallCaps(guide)}
+
+╰━━━━━━━━━━━━━━━━━━╯
+`;
+
+      return api.sendMessage(info, threadID);
     }
 
+    // Group commands by category
     const categories = {};
 
-    for (const [name, cmd] of allCommands) {
-      const cat = cleanCategoryName(cmd.config.category);
-      if (!categories[cat]) categories[cat] = [];
-      categories[cat].push(name);
-    }
+    for (const cmd of commandList) {
+      const config = cmd.config || {};
+      const category = config.category || "Other";
 
-    let msg =
-`╭─ 𝐂𝐎𝐌𝐌𝐀𝐍𝐃𝐒 𝐌𝐄𝐍𝐔
-├ Prefix : ${prefix}
-├ Total  : ${allCommands.size}
-├ Author : EryXenX\n`;
-
-    for (const cat of Object.keys(categories).sort()) {
-      const catTitle = categoryFont(cat.toUpperCase());
-      msg += `\n┌─ ${catTitle} ─┐\n`;
-      for (const cmdName of categories[cat].sort()) {
-        msg += `│ ⎙ ${fancyFont(cmdName)}\n`;
+      if (!categories[category]) {
+        categories[category] = [];
       }
-      msg += `└─────────────┘\n`;
+
+      categories[category].push(config.name || "Unknown");
     }
 
-    msg += `\n╰─ Use: ${prefix}help <command>`;
+    const totalCommands = commandList.length;
+    const totalCategories = Object.keys(categories).length;
 
-    const gifURLs = [
-      "https://i.imgur.com/Xw6JTfn.gif",
-      "https://i.imgur.com/mW0yjZb.gif",
-      "https://i.imgur.com/KQBcxOV.gif"
+    // Main Help Menu
+    let menu = `
+╭━━━━━━━━━━━━━━━━━━━━╮
+       ✦ ʜᴇʟᴘ ᴍᴇɴᴜ ✦
+╰━━━━━━━━━━━━━━━━━━━━╯
+
+👑 ʙᴏᴛ ɴᴀᴍᴇ: ɢᴏᴀᴛʙᴏᴛ ᴘʀᴏ
+⚡ ғʀᴀᴍᴇᴡᴏʀᴋ: ᴇʀʏxᴇɴx
+🔧 ғᴄᴀ: @ᴇʀʏxᴇɴxᴅᴇᴠ/ғᴄᴀ-ᴠ2
+📦 ᴠᴇʀsɪᴏɴ: 7.1.0
+
+╭━━━━━━━━━━━━━━━━━━━━╮
+│ ✦ ᴛᴏᴛᴀʟ ᴄᴏᴍᴍᴀɴᴅs: ${totalCommands}
+│ ✦ ᴛᴏᴛᴀʟ ᴄᴀᴛᴇɢᴏʀɪᴇs: ${totalCategories}
+│ ✦ ᴘʀᴇғɪx: ${prefix}
+│ ✦ ᴅᴇᴠᴇʟᴏᴘᴇʀ: sᴜᴍᴏɴ
+╰━━━━━━━━━━━━━━━━━━━━╯
+
+`;
+
+    // Category and command names in Small Caps
+    for (const category of Object.keys(categories).sort()) {
+      const list = categories[category].sort();
+
+      menu += `\n╭────『 ${smallCaps(category)} 』\n`;
+
+      for (let i = 0; i < list.length; i++) {
+        menu += `│ ${i + 1}. ${smallCaps(list[i])}\n`;
+      }
+
+      menu += `╰──────────────────\n`;
+    }
+
+    // Footer
+    menu += `
+╭━━━━━━━━━━━━━━━━━━━━╮
+│ ✦ ᴄᴏᴍᴍᴀɴᴅ ᴅᴇᴛᴀɪʟs
+│
+│ ᴛʏᴘᴇ: ${prefix}help [ᴄᴏᴍᴍᴀɴᴅ]
+│ ᴇxᴀᴍᴘʟᴇ: ${prefix}help ping
+│
+│ ✦ ᴘᴏᴡᴇʀᴇᴅ ʙʏ sᴜᴍᴏɴ
+╰━━━━━━━━━━━━━━━━━━━━╯
+`;
+
+    // Random GIF
+    const gifURL = GIFS[
+      Math.floor(Math.random() * GIFS.length)
     ];
 
-    const randomGifURL = gifURLs[Math.floor(Math.random() * gifURLs.length)];
-    const gifFolder = path.join(__dirname, "cache");
+    const cacheDir = path.join(__dirname, "cache");
+    const gifPath = path.join(
+      cacheDir,
+      `help_${Date.now()}.gif`
+    );
 
-    if (!fs.existsSync(gifFolder))
-      fs.mkdirSync(gifFolder, { recursive: true });
+    try {
+      await fs.ensureDir(cacheDir);
 
-    const gifName = path.basename(randomGifURL);
-    const gifPath = path.join(gifFolder, gifName);
+      const response = await axios.get(gifURL, {
+        responseType: "arraybuffer",
+        timeout: 30000,
+        headers: {
+          "User-Agent": "Mozilla/5.0"
+        }
+      });
 
-    if (!fs.existsSync(gifPath))
-      await downloadGif(randomGifURL, gifPath);
+      await fs.writeFile(gifPath, response.data);
 
-    return message.reply({
-      body: msg,
-      attachment: fs.createReadStream(gifPath)
-    });
+      // Send menu and GIF together
+      api.sendMessage(
+        {
+          body: menu,
+          attachment: fs.createReadStream(gifPath)
+        },
+        threadID,
+        err => {
+          if (err) {
+            console.error("Help sending error:", err);
+          }
+
+          fs.remove(gifPath).catch(() => {});
+        }
+      );
+
+    } catch (error) {
+      console.error("Help GIF error:", error.message);
+
+      // Fallback: send menu without GIF
+      api.sendMessage(menu, threadID);
+    }
   }
 };
-
-function downloadGif(url, dest) {
-  return new Promise((resolve, reject) => {
-    const file = fs.createWriteStream(dest);
-    https.get(url, (res) => {
-      if (res.statusCode !== 200) {
-        fs.unlink(dest, () => {});
-        return reject();
-      }
-      res.pipe(file);
-      file.on("finish", () => file.close(resolve));
-    }).on("error", (err) => {
-      fs.unlink(dest, () => {});
-      reject(err);
-    });
-  });
-}
